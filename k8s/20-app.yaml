@@ -1,0 +1,56 @@
+# Conteneur(s) applicatif(s). Le nombre de réplicas est fixé par deploy.sh (1 au niveau 1, 2 au niveau 2).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: projet-k8s
+  labels: { app: web }
+spec:
+  replicas: 2
+  selector:
+    matchLabels: { app: web }
+  template:
+    metadata:
+      labels: { app: web }
+    spec:
+      # Installe le pilote PostgreSQL pour Node.js avant le démarrage de l'app
+      initContainers:
+        - name: install-deps
+          image: node:22-alpine
+          command: ["sh", "-c", "cd /deps && npm install --no-audit --no-fund pg@8"]
+          volumeMounts:
+            - { name: deps, mountPath: /deps }
+      containers:
+        - name: app
+          image: node:22-alpine
+          command: ["node", "/app/server.js"]
+          ports:
+            - containerPort: 3000
+          env:
+            - name: NODE_PATH
+              value: /deps/node_modules
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: DB_HOST
+              value: postgres
+            - name: DB_NAME
+              valueFrom: { secretKeyRef: { name: db-secret, key: DB_NAME } }
+            - name: DB_USER
+              valueFrom: { secretKeyRef: { name: db-secret, key: DB_USER } }
+            - name: DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: db-secret, key: DB_PASSWORD } }
+          volumeMounts:
+            - { name: code, mountPath: /app }
+            - { name: deps, mountPath: /deps }
+          readinessProbe:
+            httpGet: { path: /healthz, port: 3000 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
+      volumes:
+        - name: code
+          configMap: { name: app-code }
+        - name: deps
+          emptyDir: {}
