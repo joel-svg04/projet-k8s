@@ -1,0 +1,12 @@
+# Niveau 2 : load balancer Azure avec IP publique, qui répartit le trafic entre les pods "web"
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+  namespace: projet-k8s
+spec:
+  type: LoadBalancer
+  selector: { app: web }
+  ports:
+    - port: 80
+      targetPort: 3000
